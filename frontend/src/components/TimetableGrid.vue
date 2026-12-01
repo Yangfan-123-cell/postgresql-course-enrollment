@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { RouterLink } from "vue-router";
-import { PERIODS, PERIOD_GROUPS } from "../config";
-import { todayWeekday, weekdays } from "../format";
-import type { GridCell } from "./grid";
+import { PERIODS, PERIOD_GROUPS } from "../views/config";
+import { todayWeekday, weekdays } from "../views/format";
+import type { GridCell } from "../views/widgets/grid";
 
 const props = withDefaults(
   defineProps<{ cells: GridCell[]; weekend?: boolean; highlightToday?: boolean }>(),

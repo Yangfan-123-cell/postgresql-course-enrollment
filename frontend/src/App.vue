@@ -46,7 +46,7 @@ const studentNav = computed(() => [
 const adminNav = [
   {
     group: "教务管理",
-    items: [{ to: "/admin", label: "课程与教学班管理", icon: "sliders", badge: 0 }],
+    items: [{ to: "/admin", label: "课程与教学班管理", icon: "sliders", badge: 0 }, { to: "/admin/stats", label: "教务统计", icon: "grid", badge: 0 }],
   },
 ];
 

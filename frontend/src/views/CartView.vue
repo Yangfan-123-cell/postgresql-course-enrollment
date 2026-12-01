@@ -4,7 +4,7 @@ import { errorMessage } from "../api/client";
 import { useCart, type CartItem } from "../stores/cart";
 import { useEnrollment } from "../stores/enrollment";
 import Icon from "./widgets/Icon.vue";
-import TimetableGrid from "./widgets/TimetableGrid.vue";
+import TimetableGrid from "../components/TimetableGrid.vue";
 import type { GridCell } from "./widgets/grid";
 import { CREDIT_RULE } from "./config";
 import { colorOf, conflictNames, meetingText } from "./format";
