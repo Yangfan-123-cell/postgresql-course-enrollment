@@ -2,7 +2,8 @@
 
 规则：
 1. 减坑与晋升同一事务、同一 sections 行锁窗口内完成；
-2. 锁顺序：先 sections，再 enrollments / waitlist_entries（与选课路径一致，避免死锁）；
+2. 锁顺序：sections → users（被晋升的学生）→ enrollments / waitlist_entries，
+   与选课路径一致，避免死锁；对被晋升者加学生锁，与该生同时进行的选课互斥；
 3. 队首候选者若与自己的已选课程时间冲突（入队后又选了别的课），
    标记 CANCELLED 并写 DROP_WAITLIST 审计（reason=TIME_CONFLICT_ON_PROMOTION），
    顺延给下一位，避免失效的队首把坑位卡死；退课本身不会因此失败；
@@ -17,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .conflict import section_conflicts
-from .enrollment.common import write_audit
+from .enrollment.common import lock_student, write_audit
 from .enrollment.domain import DomainError
 
 
@@ -74,6 +75,18 @@ async def drop_enrollment(session: AsyncSession, enrollment_id: int, student_id:
         return outcome
 
 
+async def promote_waitlist(session: AsyncSession, section_id: int, limit: int) -> int:
+    """已持有 sections 行锁。按队列顺序最多晋升 limit 人，返回实际晋升人数。"""
+    promoted = 0
+    while promoted < limit:
+        outcome = DropOutcome(enrollment_id=0, section_id=section_id)
+        await _promote_head(session, section_id, outcome)
+        if outcome.promoted_student_id is None:
+            break
+        promoted += 1
+    return promoted
+
+
 async def _promote_head(session: AsyncSession, section_id: int, outcome: DropOutcome) -> None:
     """已持有 sections 行锁。从队首起找到第一位可晋升的候选者。"""
     while True:
@@ -90,6 +103,8 @@ async def _promote_head(session: AsyncSession, section_id: int, outcome: DropOut
         if head is None:
             return
 
+        # 与普通选课共用学生锁：锁顺序 sections（已持有）→ users，和选课路径一致
+        await lock_student(session, head.student_id)
         if await section_conflicts(session, head.student_id, section_id):
             await _cancel(session, head, section_id, reason="TIME_CONFLICT_ON_PROMOTION")
             outcome.skipped += 1

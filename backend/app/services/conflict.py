@@ -33,14 +33,13 @@ def overlapping_meetings(
 CONFLICT_SQL = text("""
     SELECT DISTINCT m1.weekday, m1.start_period, m1.end_period,
            c.name AS with_course_name
-    FROM enrollments e
+    FROM sections target
+    JOIN section_meetings m2 ON m2.section_id = target.id
+    JOIN enrollments e ON e.student_id = :sid AND e.status = 'ACTIVE' AND e.section_id <> target.id
+    JOIN sections s1 ON s1.id = e.section_id AND s1.term = target.term   -- 只和同一学期比较
     JOIN section_meetings m1 ON m1.section_id = e.section_id
-    JOIN section_meetings m2 ON m2.section_id = :target
-    JOIN sections s1 ON s1.id = e.section_id
-    JOIN courses  c  ON c.id  = s1.course_id
-    WHERE e.student_id = :sid
-      AND e.status = 'ACTIVE'
-      AND e.section_id <> :target
+    JOIN courses c ON c.id = s1.course_id
+    WHERE target.id = :target
       AND m1.weekday = m2.weekday
       AND m1.start_period <= m2.end_period
       AND m2.start_period <= m1.end_period
@@ -51,11 +50,10 @@ CONFLICT_SQL = text("""
 async def section_conflicts(
     session: AsyncSession, student_id: int, target_section_id: int
 ) -> list[dict[str, Any]]:
-    """返回形如 docs/02 TIME_CONFLICT details.conflicts 的列表。
+    """返回形如 docs/02 TIME_CONFLICT details.conflicts 的列表；只比较目标教学班所在学期。
 
-    选课流程在持有 sections 行锁（V1）或已原子占坑（V2/V3）后调用；
-    冲突只取决于"本人"的已选集合，同一学生的并发写由 StudentWriter 限流 +
-    uq_enrollments_active 兜底。
+    调用前必须已持有该学生的学生锁（common.lock_student），否则同一学生并发写
+    不同教学班时，两边都可能读到"尚未选另一门"。
     """
     rows = await session.execute(CONFLICT_SQL, {"sid": student_id, "target": target_section_id})
     return [dict(r._mapping) for r in rows]

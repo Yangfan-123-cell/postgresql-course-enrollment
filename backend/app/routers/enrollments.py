@@ -43,6 +43,12 @@ PRECHECK = text("""
 SELECTION_OPEN = text("""
     SELECT COALESCE((SELECT value = 'true' FROM system_config WHERE key = 'selection_open'), false)
 """)
+WAITLIST_RANK = text("""
+    SELECT (SELECT count(*) FROM waitlist_entries ahead
+            WHERE ahead.section_id = w.section_id AND ahead.status = 'WAITING'
+              AND ahead.position <= w.position)
+    FROM waitlist_entries w WHERE w.id = :id AND w.status = 'WAITING'
+""")
 ENROLLMENT_VIEW = text(f"""
     SELECT e.id, e.section_id, c.name AS course_name, s.teacher,
            {MEETINGS_JSON} AS meetings, e.created_at AS enrolled_at
@@ -109,9 +115,12 @@ async def create_enrollment(
         raise
 
     if outcome.kind == "WAITLISTED":
+        # 事务已提交。用新快照重算排位：REPEATABLE READ 下事务内快照可能看不到
+        # 刚好排在前面、在本事务开始后才提交的候补者。
+        rank = (await db.execute(WAITLIST_RANK, {"id": outcome.waitlist_id})).scalar_one_or_none()
         receipt = WaitlistReceipt(
             id=outcome.waitlist_id, section_id=body.section_id,
-            position=outcome.position, joined_at=outcome.joined_at,
+            position=rank or outcome.position, joined_at=outcome.joined_at,
         )
         return JSONResponse(
             status_code=202, content=WaitlistCreated(waitlist=receipt).model_dump(mode="json"),
@@ -150,4 +159,8 @@ async def cancel_waitlist(id: ResourceId, user: StudentWriter, db: Database) -> 
         await cancel_waitlist_entry(db, id, user.id)
     except DomainError as exc:
         raise to_api_error(exc) from exc
+    except DBAPIError as exc:
+        if (mapped := retryable(exc)) is not None:
+            raise mapped from exc
+        raise
     return Response(status_code=204)
