@@ -9,7 +9,7 @@ from __future__ import annotations
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .common import reserve_slot
+from .common import increment_section_count, reserve_slot
 from .domain import DomainError, SlotOutcome
 
 
@@ -30,15 +30,11 @@ class NaiveStrategy:
                 raise DomainError("NOT_FOUND", "教学班不存在")
 
             # ——竞态窗口：读到的 enrolled_count 可能已过期——
-            outcome = await reserve_slot(
+            has_slot = row.enrolled_count < row.capacity
+            if has_slot:
+                await increment_section_count(session, section_id)
+            return await reserve_slot(
                 session, student_id=student_id, section_id=section_id,
-                capacity=row.capacity, has_slot=row.enrolled_count < row.capacity,
+                has_slot=has_slot,
                 allow_waitlist=allow_waitlist,
             )
-            if outcome.kind == "ENROLLED":
-                await session.execute(
-                    text("UPDATE sections SET enrolled_count = enrolled_count + 1, "
-                         "version = version + 1 WHERE id = :sec"),
-                    {"sec": section_id},
-                )
-            return outcome

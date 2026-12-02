@@ -53,10 +53,10 @@ class OptimisticStrategy:
                 raise DomainError("NOT_FOUND", "教学班不存在")
 
             if row.enrolled_count >= row.capacity:
-                # 已满是确定性结果，不当作冲突重试
+                # 余量可能刚因退课变化，在教学班锁内复查。
                 return await reserve_slot(
                     session, student_id=student_id, section_id=section_id,
-                    capacity=row.capacity, has_slot=False, allow_waitlist=allow_waitlist,
+                    has_slot=False, allow_waitlist=allow_waitlist,
                 )
 
             cas = await session.execute(
@@ -69,5 +69,5 @@ class OptimisticStrategy:
 
             return await reserve_slot(
                 session, student_id=student_id, section_id=section_id,
-                capacity=row.capacity, has_slot=True, allow_waitlist=allow_waitlist,
+                has_slot=True, allow_waitlist=allow_waitlist,
             )

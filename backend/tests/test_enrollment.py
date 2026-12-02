@@ -15,13 +15,18 @@ import asyncpg
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import main
 from app.core.config import Settings
 from app.core.security import sign_token
+from app.routers.enrollments import retryable
+from app.services import promotion
 from app.services.conflict import meetings_overlap, overlapping_meetings
-from app.services.enrollment import STRATEGIES, DomainError, get_strategy, normalize
+from app.services.enrollment import (
+    STRATEGIES, DomainError, atomic, common, get_strategy, normalize, optimistic,
+)
 from app.services.promotion import cancel_waitlist, drop_enrollment
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -214,6 +219,144 @@ def test_naive_race_is_caught_by_check_constraint(env):
 
 
 # ---------------------------------------------------------------- 业务规则
+
+@needs_db
+def test_concurrent_enrollments_cannot_create_a_schedule_conflict(env, monkeypatch):
+    students, first = asyncio.run(env.seed(1, capacity=5))
+    other = asyncio.run(env.add_conflicting_section())
+    original_lock = common.lock_student_schedule
+
+    async def body(Session):
+        ready = asyncio.Barrier(2)
+
+        async def synchronize_schedule_writes(session, student_id):
+            await ready.wait()
+            await original_lock(session, student_id)
+
+        monkeypatch.setattr(common, "lock_student_schedule", synchronize_schedule_writes)
+        return await asyncio.wait_for(asyncio.gather(
+            enroll_one(Session, STRATEGIES["V3"], students[0], first),
+            enroll_one(Session, STRATEGIES["V3"], students[0], other),
+            return_exceptions=True,
+        ), timeout=10)
+
+    results = run_with_sessions(env, body)
+    assert sum(getattr(r, "kind", None) == "ENROLLED" for r in results) == 1
+    assert [r.code for r in results if isinstance(r, DomainError)] == ["TIME_CONFLICT"]
+    counts = [asyncio.run(env.counts(section_id)) for section_id in (first, other)]
+    assert sorted(counts) == [(0, 0), (1, 1)]
+
+
+@needs_db
+def test_promotion_and_direct_enrollment_share_the_schedule_lock(env, monkeypatch):
+    students, first = asyncio.run(env.seed(2, capacity=1))
+    other = asyncio.run(env.add_conflicting_section())
+    strategy = STRATEGIES["V3"]
+    original_lock = common.lock_student_schedule
+
+    async def body(Session):
+        holder = await enroll_one(Session, strategy, students[0], first)
+        queued = await enroll_one(Session, strategy, students[1], first)
+        assert queued.kind == "WAITLISTED"
+        ready = asyncio.Barrier(2)
+
+        async def synchronize_schedule_writes(session, student_id):
+            await ready.wait()
+            await original_lock(session, student_id)
+
+        async def drop_holder():
+            async with Session() as session:
+                return await drop_enrollment(session, holder.enrollment_id, students[0])
+
+        monkeypatch.setattr(common, "lock_student_schedule", synchronize_schedule_writes)
+        monkeypatch.setattr(promotion, "lock_student_schedule", synchronize_schedule_writes)
+        return await asyncio.wait_for(asyncio.gather(
+            drop_holder(), enroll_one(Session, strategy, students[1], other),
+            return_exceptions=True,
+        ), timeout=10)
+
+    dropped, direct = run_with_sessions(env, body)
+    assert not isinstance(dropped, BaseException), dropped
+    if dropped.promoted_student_id == students[1]:
+        assert isinstance(direct, DomainError) and direct.code == "TIME_CONFLICT"
+    else:
+        assert dropped.skipped == 1 and direct.kind == "ENROLLED"
+    counts = [asyncio.run(env.counts(section_id)) for section_id in (first, other)]
+    assert sorted(counts) == [(0, 0), (1, 1)]
+
+
+@needs_db
+@pytest.mark.parametrize("code,strategy_module", [("V2", optimistic), ("V3", atomic)])
+def test_recheck_capacity_if_drop_commits_before_waitlist_lock(env, monkeypatch, code, strategy_module):
+    students, section_id = asyncio.run(env.seed(2, capacity=1))
+    original_reserve = strategy_module.reserve_slot
+    strategy = STRATEGIES[code]
+
+    async def body(Session):
+        first = await enroll_one(Session, strategy, students[0], section_id)
+
+        async def drop_after_full_check(session, **kwargs):
+            assert kwargs["has_slot"] is False
+            async with Session() as drop_session:
+                await drop_enrollment(drop_session, first.enrollment_id, students[0])
+            return await original_reserve(session, **kwargs)
+
+        monkeypatch.setattr(strategy_module, "reserve_slot", drop_after_full_check)
+        return await asyncio.wait_for(
+            enroll_one(Session, strategy, students[1], section_id), timeout=10,
+        )
+
+    outcome = run_with_sessions(env, body)
+    assert outcome.kind == "ENROLLED"
+    assert asyncio.run(env.counts(section_id)) == (1, 1)
+
+
+@needs_db
+def test_waitlist_position_collision_requires_fresh_snapshot(env):
+    students, section_id = asyncio.run(env.seed(3, capacity=1))
+    strategy = STRATEGIES["V3"]
+
+    async def body(Session):
+        await enroll_one(Session, strategy, students[0], section_id)
+        async with Session() as stale:
+            with pytest.raises(DBAPIError) as failure:
+                async with stale.begin():
+                    await stale.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+                    await stale.execute(text("SELECT id FROM sections WHERE id = :id"), {"id": section_id})
+                    first = await enroll_one(Session, strategy, students[1], section_id)
+                    assert first.position == 1
+                    await common.reserve_slot(
+                        stale, student_id=students[2], section_id=section_id,
+                        has_slot=False, allow_waitlist=True,
+                    )
+            assert failure.value.orig.sqlstate == "40001"
+            mapped = retryable(failure.value)
+            assert mapped is not None and mapped.status == 409
+        return await enroll_one(Session, strategy, students[2], section_id)
+
+    assert run_with_sessions(env, body).position == 2
+
+
+@needs_db
+def test_schedule_conflict_check_ignores_previous_terms(env):
+    students, first = asyncio.run(env.seed(2, capacity=1))
+    other = asyncio.run(env.add_conflicting_section())
+    asyncio.run(env.sql("UPDATE sections SET term = '2027-SPRING', capacity = 1 WHERE id = 2"))
+    strategy = STRATEGIES["V3"]
+
+    async def body(Session):
+        await enroll_one(Session, strategy, students[0], first)
+        holder = await enroll_one(Session, strategy, students[1], other)
+        queued = await enroll_one(Session, strategy, students[0], other)
+        assert queued.kind == "WAITLISTED"
+        async with Session() as session:
+            promoted = await drop_enrollment(session, holder.enrollment_id, students[1])
+        return promoted.promoted_student_id
+
+    assert run_with_sessions(env, body) == students[0]
+    assert asyncio.run(env.counts(first)) == (1, 1)
+    assert asyncio.run(env.counts(other)) == (1, 1)
+
 
 @needs_db
 @pytest.mark.parametrize("code", SAFE)

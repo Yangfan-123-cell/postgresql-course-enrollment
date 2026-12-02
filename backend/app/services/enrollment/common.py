@@ -11,7 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..conflict import section_conflicts
+from ..conflict import lock_student_schedule, section_conflicts
 from .domain import DomainError, SlotOutcome
 
 
@@ -41,23 +41,36 @@ async def write_audit(
     )
 
 
+async def increment_section_count(session: AsyncSession, section_id: int) -> None:
+    await session.execute(
+        text("UPDATE sections SET enrolled_count = enrolled_count + 1, version = version + 1 "
+             "WHERE id = :sec"),
+        {"sec": section_id},
+    )
+
+
 async def reserve_slot(
     session: AsyncSession,
     *,
     student_id: int,
     section_id: int,
-    capacity: int,
     has_slot: bool,
     allow_waitlist: bool,
 ) -> SlotOutcome:
-    """在【已持有 sections 行锁 / 已原子占坑】的事务内完成收尾。
+    """已有名额时完成选课；否则在教学班锁内重查余量，再占位或入队。"""
+    if not has_slot:
+        section = (
+            await session.execute(
+                text("SELECT capacity, enrolled_count FROM sections WHERE id = :sec FOR UPDATE"),
+                {"sec": section_id},
+            )
+        ).one_or_none()
+        if section is None:
+            raise DomainError("NOT_FOUND", "教学班不存在")
+        if section.enrolled_count < section.capacity:
+            await increment_section_count(session, section_id)
+            has_slot = True
 
-    has_slot=True  → 重复检查 → 冲突检测 → INSERT enrollment + ENROLL 审计
-    has_slot=False → 重复检查 → 入队（加 sections 行锁串行化 position）或 409 SECTION_FULL
-
-    任何 DomainError 都会让调用方的 `async with session.begin()` 整体回滚，
-    因此 V2/V3 先占的坑位会自动"自愈"。
-    """
     dup = await session.execute(
         text(
             "SELECT 1 FROM enrollments "
@@ -69,6 +82,7 @@ async def reserve_slot(
         raise DomainError("ALREADY_ENROLLED", "已选过该教学班", {"section_id": section_id})
 
     if has_slot:
+        await lock_student_schedule(session, student_id)
         conflicts = await section_conflicts(session, student_id, section_id)
         if conflicts:
             raise DomainError(
@@ -99,7 +113,7 @@ async def reserve_slot(
     if not allow_waitlist:
         raise DomainError(
             "SECTION_FULL", "该教学班已满，可选择加入候选队列",
-            {"section_id": section_id, "capacity": capacity},
+            {"section_id": section_id, "capacity": section.capacity},
         )
 
     dup_w = await session.execute(
@@ -112,10 +126,10 @@ async def reserve_slot(
     if dup_w.first():
         raise DomainError("ALREADY_ENROLLED", "已在该教学班的候选队列中", {"section_id": section_id})
 
-    # position = MAX+1 是"读后写"，必须串行化。V3/V2 的满员分支此时并未持锁，
-    # 50 并发同时算 MAX 会撞 uq_waitlist_position。V1 已持锁，重入无害。
+    # Mark a queue change on the locked row. A transaction with an older snapshot
+    # must retry instead of allocating a position it cannot see was already taken.
     await session.execute(
-        text("SELECT 1 FROM sections WHERE id = :sec FOR UPDATE"), {"sec": section_id}
+        text("UPDATE sections SET version = version + 1 WHERE id = :sec"), {"sec": section_id}
     )
     try:
         async with session.begin_nested():

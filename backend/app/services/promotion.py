@@ -16,8 +16,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .conflict import section_conflicts
-from .enrollment.common import write_audit
+from .conflict import lock_student_schedule, section_conflicts
+from .enrollment.common import increment_section_count, write_audit
 from .enrollment.domain import DomainError
 
 
@@ -90,13 +90,11 @@ async def _promote_head(session: AsyncSession, section_id: int, outcome: DropOut
         if head is None:
             return
 
-        if await section_conflicts(session, head.student_id, section_id):
-            await _cancel(session, head, section_id, reason="TIME_CONFLICT_ON_PROMOTION")
-            outcome.skipped += 1
-            continue
-
         try:
             async with session.begin_nested():
+                await lock_student_schedule(session, head.student_id)
+                if await section_conflicts(session, head.student_id, section_id):
+                    raise DomainError("TIME_CONFLICT", "候选课程时间冲突")
                 eid = (
                     await session.execute(
                         text("INSERT INTO enrollments (student_id, section_id) "
@@ -104,7 +102,15 @@ async def _promote_head(session: AsyncSession, section_id: int, outcome: DropOut
                         {"sid": head.student_id, "sec": section_id},
                     )
                 ).scalar_one()
-        except IntegrityError:
+        except DomainError as exc:
+            if exc.code != "TIME_CONFLICT":
+                raise
+            await _cancel(session, head, section_id, reason="TIME_CONFLICT_ON_PROMOTION")
+            outcome.skipped += 1
+            continue
+        except IntegrityError as exc:
+            if "uq_enrollments_active" not in str(exc.orig):
+                raise
             # 极端情况：候选者已另有 ACTIVE 记录（数据被外部改动）。跳过它，不卡住队列。
             await _cancel(session, head, section_id, reason="ALREADY_ENROLLED_ON_PROMOTION")
             outcome.skipped += 1
@@ -113,11 +119,7 @@ async def _promote_head(session: AsyncSession, section_id: int, outcome: DropOut
         await session.execute(
             text("UPDATE waitlist_entries SET status = 'PROMOTED' WHERE id = :wid"), {"wid": head.id}
         )
-        await session.execute(
-            text("UPDATE sections SET enrolled_count = enrolled_count + 1, version = version + 1 "
-                 "WHERE id = :sec"),
-            {"sec": section_id},
-        )
+        await increment_section_count(session, section_id)
         await write_audit(
             session, actor_id=head.student_id, section_id=section_id, action="PROMOTE",
             before={"waitlist_id": head.id, "position": head.position, "status": "WAITING"},

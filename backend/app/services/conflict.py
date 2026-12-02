@@ -35,8 +35,9 @@ CONFLICT_SQL = text("""
            c.name AS with_course_name
     FROM enrollments e
     JOIN section_meetings m1 ON m1.section_id = e.section_id
-    JOIN section_meetings m2 ON m2.section_id = :target
     JOIN sections s1 ON s1.id = e.section_id
+    JOIN sections target ON target.id = :target AND target.term = s1.term
+    JOIN section_meetings m2 ON m2.section_id = target.id
     JOIN courses  c  ON c.id  = s1.course_id
     WHERE e.student_id = :sid
       AND e.status = 'ACTIVE'
@@ -48,14 +49,20 @@ CONFLICT_SQL = text("""
 """)
 
 
+async def lock_student_schedule(session: AsyncSession, student_id: int) -> None:
+    # Write a new row version without changing the profile. At REPEATABLE READ,
+    # a competing writer must retry with a fresh snapshot after waiting here.
+    await session.execute(
+        text("UPDATE users SET name = name WHERE id = :sid"), {"sid": student_id}
+    )
+
+
 async def section_conflicts(
     session: AsyncSession, student_id: int, target_section_id: int
 ) -> list[dict[str, Any]]:
     """返回形如 docs/02 TIME_CONFLICT details.conflicts 的列表。
 
-    选课流程在持有 sections 行锁（V1）或已原子占坑（V2/V3）后调用；
-    冲突只取决于"本人"的已选集合，同一学生的并发写由 StudentWriter 限流 +
-    uq_enrollments_active 兜底。
+    选课和晋升都在持有教学班行锁以及该学生的课表写锁后调用。
     """
     rows = await session.execute(CONFLICT_SQL, {"sid": student_id, "target": target_section_id})
     return [dict(r._mapping) for r in rows]
