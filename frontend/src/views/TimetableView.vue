@@ -5,7 +5,7 @@ import type { Timetable } from "../api/types";
 import { errorMessage } from "../api/client";
 import { useCart } from "../stores/cart";
 import Icon from "./widgets/Icon.vue";
-import TimetableGrid from "./widgets/TimetableGrid.vue";
+import TimetableGrid from "../components/TimetableGrid.vue";
 import type { GridCell } from "./widgets/grid";
 import { PERIODS } from "./config";
 import { colorOf, conflictNames, periodTime } from "./format";

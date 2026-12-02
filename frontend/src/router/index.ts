@@ -60,6 +60,11 @@ export const router = createRouter({
       component: () => import("../views/AdminView.vue"),
       meta: { role: "admin", title: "课程与教学班管理", section: "教务管理" },
     },
+    {
+      path: "/admin/stats",
+      component: () => import("../views/StatsDashboard.vue"),
+      meta: { role: "admin", title: "教务统计", section: "教务管理" },
+    },
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],
 });

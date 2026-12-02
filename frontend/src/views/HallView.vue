@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EnrollButton from "../components/EnrollButton.vue";
+import SectionCard from "../components/SectionCard.vue";
 import { computed, onMounted, reactive, ref } from "vue";
 import { api } from "../api";
 import { errorMessage } from "../api/client";
@@ -263,11 +265,9 @@ onMounted(async () => {
     <p>暂无匹配课程，试试调整搜索条件。</p>
   </div>
   <div v-else-if="view === 'card'" class="course-grid">
-    <article
+    <SectionCard
       v-for="section in shown"
-      :key="section.id"
-      class="course-card"
-      :class="{ 'is-selected': selected(section.id), 'is-conflict': conflictsOf(section).length }"
+      :key="section.id" :selected="selected(section.id)" :conflict="!!conflictsOf(section).length"
     >
       <div class="card-top">
         <span class="course-code">{{ section.course.code }}</span>
@@ -332,15 +332,17 @@ onMounted(async () => {
         <RouterLink :to="`/sections/${section.id}`"
           >查看详情<Icon name="arrow-right" :size="14"
         /></RouterLink>
-        <button
+        <EnrollButton
           :class="section.remaining ? 'primary' : 'secondary'"
-          :disabled="selected(section.id) || store.busy.includes(section.id)"
-          @click="enroll(section)"
+          :busy="store.busy.includes(section.id)"
+          :unavailable="selected(section.id)"
+          @enroll="enroll(section)"
         >
+          <template #icon></template>
           {{ actionText(section) }}
-        </button>
+        </EnrollButton>
       </div>
-    </article>
+    </SectionCard>
   </div>
   <div v-else class="panel table-wrap">
     <table class="list-table">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EnrollButton from "../components/EnrollButton.vue";
 import { computed, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { api } from "../api";
@@ -173,14 +174,7 @@ onMounted(async () => {
         <label class="inline"
           ><input v-model="allow" type="checkbox" />满员时同意加入候补</label
         >
-        <button
-          class="primary lg"
-          :disabled="store.busy.includes(section.id)"
-          @click="enroll"
-        >
-          <Icon name="check" :size="16" />
-          {{ store.busy.includes(section.id) ? "提交中…" : "提交选课" }}
-        </button>
+        <EnrollButton class="primary lg" :busy="store.busy.includes(section.id)" @enroll="enroll" />
       </div>
     </section>
 
