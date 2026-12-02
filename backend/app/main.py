@@ -9,7 +9,7 @@ from app.core.config import Settings
 from app.core.errors import error_responses, register_error_handlers
 from app.core.redis import RateLimiter
 from app.db.session import create_database
-from app.routers import admin, auth, me, sections, stats
+from app.routers import admin, auth, dev, enrollments, me, sections, stats
 
 API_PREFIX = "/api/v1"
 
@@ -56,6 +56,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         (me.router, (401, 403)),
         (admin.router, (401, 403)),
         (stats.router, (401, 403)),
+        # A：选课核心与压测开关。responses 已在各路由上声明，与契约快照一致
+        (enrollments.router, ()),
+        (dev.router, ()),
     ):
         app.include_router(router, prefix=API_PREFIX, responses=error_responses(*statuses))
 

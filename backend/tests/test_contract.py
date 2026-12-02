@@ -36,7 +36,8 @@ def test_reserved_routes_and_responses_in_snapshot():
 
     actual_paths = create_app().openapi()["paths"]
     assert "/api/v1/sections" in actual_paths
-    assert "/api/v1/enrollments" not in actual_paths
+    assert "/api/v1/enrollments" in actual_paths
+    assert "/api/v1/dev/strategy/{name}" in actual_paths
     assert "/api/v1/stats/overview" in actual_paths
 
 

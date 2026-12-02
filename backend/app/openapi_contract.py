@@ -1,78 +1,22 @@
-"""Generate the shared contract, including routes implemented by other team members."""
+"""Generate the shared OpenAPI contract snapshot (backend/openapi.json).
+
+All routes — including A's enrollment and dev routes — are now mounted on the real app,
+so the snapshot is simply the app's own schema. Regenerate after any route change:
+
+    python -m app.openapi_contract
+"""
 
 import json
 from pathlib import Path
 
-from fastapi import APIRouter, Response
-
-from app.core.errors import error_responses
-from app.core.security import Admin, StudentWriter
-from app.main import API_PREFIX, create_app
-
-from app.schemas.admin import SelectionState
-from app.schemas.common import ErrorResponse, ResourceId
-from app.schemas.dev import PingResponse, StrategyName, StrategyState
-from app.schemas.enrollments import (
-    EnrollmentCreated, EnrollmentRequest, TimeConflictResponse, WaitlistCreated,
-)
-
-# Mounted only on the temporary app used to generate the snapshot.
-planned = APIRouter()
-student_errors = error_responses(401, 403, 404, 409, 429)
-
-@planned.post(
-    "/enrollments",
-    tags=["enrollments"],
-    status_code=201,
-    responses={
-        202: {"model": WaitlistCreated, "description": "已加入候选队列"},
-        **student_errors,
-        **error_responses(423),
-        409: {
-            "model": TimeConflictResponse | ErrorResponse,
-            "description": "TIME_CONFLICT / ALREADY_ENROLLED / OPTIMISTIC_CONFLICT / SECTION_FULL",
-        },
-    },
-)
-async def create_enrollment(body: EnrollmentRequest, user: StudentWriter) -> EnrollmentCreated:
-    raise NotImplementedError
-
-@planned.delete(
-    "/enrollments/{id}", tags=["enrollments"], status_code=204, response_class=Response,
-    responses={**student_errors, **error_responses(423)},
-)
-async def drop_enrollment(id: ResourceId, user: StudentWriter) -> Response:
-    raise NotImplementedError
-
-@planned.delete(
-    "/waitlist/{id}", tags=["enrollments"], status_code=204, response_class=Response,
-    responses=student_errors,
-)
-async def cancel_waitlist(id: ResourceId, user: StudentWriter) -> Response:
-    raise NotImplementedError
-
-@planned.post("/dev/selection/open", tags=["dev"], responses=error_responses(404))
-async def dev_open_selection() -> SelectionState:
-    raise NotImplementedError
-
-@planned.post("/dev/selection/close", tags=["dev"], responses=error_responses(404))
-async def dev_close_selection() -> SelectionState:
-    raise NotImplementedError
-
-@planned.post("/dev/strategy/{name}", tags=["dev"], responses=error_responses(404))
-async def change_strategy(name: StrategyName) -> StrategyState:
-    raise NotImplementedError
-
-@planned.get("/dev/ping", tags=["dev"], responses=error_responses(404))
-async def ping() -> PingResponse:
-    raise NotImplementedError
+from app.main import create_app
 
 SNAPSHOT = Path(__file__).resolve().parents[1] / "openapi.json"
 
+
 def build_contract() -> dict:
-    app = create_app()
-    app.include_router(planned, prefix=API_PREFIX)
-    return app.openapi()
+    return create_app().openapi()
+
 
 if __name__ == "__main__":
     SNAPSHOT.write_text(
