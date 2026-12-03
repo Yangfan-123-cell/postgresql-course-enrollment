@@ -1,8 +1,6 @@
 # 本地开发与压测环境
-# 默认启动数据库（PostgreSQL 16 + pg_stat_statements）和 Redis 7：
+# 默认启动 PostgreSQL 16、Redis 7、API 和 Web：
 #   docker compose up -d
-# 等 backend/ 与 frontend/ 代码就绪后，可用全栈模式启动：
-#   docker compose --profile full up -d --build
 
 services:
   pg:
@@ -45,14 +43,10 @@ services:
       timeout: 3s
       retries: 10
 
-  # 以下服务在 backend/ 和 frontend/ 就绪后通过 --profile full 启动
   api:
-    profiles: ["full"]
     build:
       context: ./backend
     container_name: cs_api
-    env_file:
-      - .env
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://cs:cs@pg:5432/course_select}
       DATABASE_ISOLATION: ${DATABASE_ISOLATION:-READ_COMMITTED}
@@ -60,23 +54,33 @@ services:
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       JWT_SECRET: ${JWT_SECRET:-dev-only-change-me-at-least-32-bytes-long}
       ENV: ${ENV:-dev}
+      API_WORKERS: ${API_WORKERS:-1}
     ports:
       - "${API_PORT:-8000}:8000"
+    volumes:
+      - ./sql:/workspace/sql:ro
     depends_on:
       pg:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/dev/ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   web:
-    profiles: ["full"]
     build:
       context: ./frontend
     container_name: cs_web
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
     ports:
       - "${WEB_PORT:-8080}:80"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
 volumes:
   pg_data:
