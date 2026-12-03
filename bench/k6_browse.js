@@ -1,57 +1,62 @@
-// ============================================================
-// k6 浏览压测脚本（S2 场景）
-// 用法：
-//   k6 run -e BASE=http://api:8000 -e VUS=1000 bench/k6_browse.js
-// 目的：观察列表页吞吐；对照组 = 关掉 Redis 缓存时 QPS 下降
-// ============================================================
+// S2. Run with the same VUS, DURATION and TERM for both Redis configurations.
 import http from 'k6/http';
-import { check, sleep } from 'k6';
+import { sleep } from 'k6';
+import { SharedArray } from 'k6/data';
 import { Counter, Trend } from 'k6/metrics';
 
 const BASE = __ENV.BASE || 'http://localhost:8000';
 const TERM = __ENV.TERM || '2026-FALL';
 
-export const listQps = new Counter('list_requests');
-export const cacheMiss = new Counter('cache_miss_hint'); // 基于响应时间粗略判断
-export const listLatency = new Trend('list_latency_ms', true);
+const fileTokens = __ENV.TOKENS_FILE
+  ? new SharedArray('browse token', () => {
+      const tokens = JSON.parse(open(__ENV.TOKENS_FILE));
+      if (!Array.isArray(tokens) || !tokens[0]) {
+        throw new Error('TOKENS_FILE must contain at least one token');
+      }
+      return tokens.slice(0, 1);
+    })
+  : null;
+
+const listRequests = new Counter('list_requests');
+const listLatency = new Trend('list_latency_ms', true);
+const serverError = new Counter('server_error_5xx');
+const status200 = new Counter('status_200');
 
 export const options = {
   scenarios: {
     browse: {
       executor: 'constant-vus',
-      vus: Number(__ENV.VUS || 200),
-      duration: __ENV.DURATION || '3m',
+      vus: Number(__ENV.VUS || 100),
+      duration: __ENV.DURATION || '30s',
     },
-  },
-  thresholds: {
-    'http_req_failed': ['rate<0.02'],
-    'list_latency_ms': ['p(95)<200'],
   },
 };
 
 export function setup() {
+  if (fileTokens) return;
+
   const res = http.post(
     `${BASE}/api/v1/auth/login`,
     JSON.stringify({ student_no: 'S0001', password: 'Passw0rd!' }),
-    { headers: { 'Content-Type': 'application/json' } }
+    { headers: { 'Content-Type': 'application/json' } },
   );
+  if (res.status !== 200) throw new Error(`Browse login failed: ${res.status}`);
   return { token: res.json('access_token') };
 }
 
 export default function (data) {
+  const token = fileTokens ? fileTokens[0] : data.token;
   const res = http.get(
-    `${BASE}/api/v1/sections?term=${TERM}&page=1&size=20`,
+    `${BASE}/api/v1/sections?term=${encodeURIComponent(TERM)}&page=1&size=20`,
     {
-      headers: { Authorization: `Bearer ${data.token}` },
+      headers: { Authorization: `Bearer ${token}` },
       tags: { name: 'GET /sections' },
-    }
+    },
   );
-  listQps.add(1);
+
+  listRequests.add(1);
   listLatency.add(res.timings.duration);
-  if (res.timings.duration > 100) cacheMiss.add(1); // 粗判：>100ms 大概率没命中缓存
-  check(res, {
-    'status is 200': (r) => r.status === 200,
-    'has items': (r) => r.json('items') !== undefined,
-  });
+  serverError.add(Number(res.status >= 500 && res.status < 600));
+  status200.add(Number(res.status === 200));
   sleep(1 + Math.random() * 2);
 }

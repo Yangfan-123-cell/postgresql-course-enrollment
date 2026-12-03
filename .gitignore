@@ -9,6 +9,7 @@ Thumbs.db
 .env
 .env.local
 .env.*.local
+/bench/tokens.json
 
 # Python
 __pycache__/

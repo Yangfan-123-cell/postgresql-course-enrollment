@@ -1,0 +1,54 @@
+-[ RECORD 1 ]-------------------------------------------------------
+queryid  | 425766155326530836
+calls    | 1
+mean_ms  | 1.481
+total_ms | 1.481
+query    | EXPLAIN (ANALYZE, BUFFERS)                               +
+         | SELECT e.id, u.student_no, u.name, e.created_at          +
+         | FROM enrollments e                                       +
+         | JOIN users u ON u.id = e.student_id                      +
+         | WHERE e.section_id = $1 AND e.status = $2                +
+         | ORDER BY e.created_at, e.id
+-[ RECORD 2 ]-------------------------------------------------------
+queryid  | -7316366646491565456
+calls    | 1
+mean_ms  | 0.983
+total_ms | 0.983
+query    | EXPLAIN (ANALYZE, BUFFERS)                               +
+         | SELECT s.id, c.code, c.name, s.enrolled_count, s.capacity+
+         | FROM sections s                                          +
+         | JOIN courses c ON c.id = s.course_id                     +
+         | WHERE s.term = $1 AND c.dept = $2 AND NOT c.archived     +
+         |   AND s.enrolled_count < s.capacity                      +
+         | ORDER BY s.enrolled_count DESC, s.id                     +
+         | LIMIT $3
+-[ RECORD 3 ]-------------------------------------------------------
+queryid  | 8475037645890332948
+calls    | 1
+mean_ms  | 0.755
+total_ms | 0.755
+query    | EXPLAIN (ANALYZE, BUFFERS)                               +
+         | SELECT e.id, u.student_no, u.name, e.created_at          +
+         | FROM enrollments e                                       +
+         | JOIN users u ON u.id = e.student_id                      +
+         | WHERE e.section_id = $1 AND e.status = $2                +
+         | ORDER BY e.created_at, e.id;
+-[ RECORD 4 ]-------------------------------------------------------
+queryid  | -6730992301788007325
+calls    | 1
+mean_ms  | 0.518
+total_ms | 0.518
+query    | SELECT pg_stat_statements_reset()
+-[ RECORD 5 ]-------------------------------------------------------
+queryid  | 3815304250984427783
+calls    | 1
+mean_ms  | 0.409
+total_ms | 0.409
+query    | EXPLAIN (ANALYZE, BUFFERS)                               +
+         | SELECT e.id, s.id AS section_id, c.name, e.created_at    +
+         | FROM enrollments e                                       +
+         | JOIN sections s ON s.id = e.section_id                   +
+         | JOIN courses c ON c.id = s.course_id                     +
+         | WHERE e.student_id = $1 AND e.status = $2                +
+         | ORDER BY e.created_at DESC, e.id DESC
+

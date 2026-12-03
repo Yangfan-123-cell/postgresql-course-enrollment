@@ -1,0 +1,85 @@
+-[ RECORD 1 ]-------------------------------------------------------------------------------------------------------------------------------------------
+queryid  | 8713500556697323426
+calls    | 601
+mean_ms  | 38.552
+total_ms | 23170.010
+rows     | 601
+query    | SELECT capacity, enrolled_count FROM sections WHERE id = $1 FOR UPDATE
+-[ RECORD 2 ]-------------------------------------------------------------------------------------------------------------------------------------------
+queryid  | 2203671836278690148
+calls    | 97
+mean_ms  | 188.531
+total_ms | 18287.475
+rows     | 97
+query    | SELECT capacity, enrolled_count FROM sections WHERE id = $1 FOR UPDATE
+-[ RECORD 3 ]-------------------------------------------------------------------------------------------------------------------------------------------
+queryid  | -5458852079303873842
+calls    | 210
+mean_ms  | 46.437
+total_ms | 9751.776
+rows     | 70
+query    | UPDATE sections                                                                                                                              +
+         |                            SET enrolled_count = enrolled_count + $2, version = version + $3                                                  +
+         |                          WHERE id = $1 AND enrolled_count < capacity                                                                         +
+         |                      RETURNING id
+-[ RECORD 4 ]-------------------------------------------------------------------------------------------------------------------------------------------
+queryid  | 2359190883261337013
+calls    | 581
+mean_ms  | 15.449
+total_ms | 8976.081
+rows     | 46
+query    | UPDATE sections SET enrolled_count = enrolled_count + $3, version = version + $4 WHERE id = $1 AND version = $2 AND enrolled_count < capacity
+-[ RECORD 5 ]-------------------------------------------------------------------------------------------------------------------------------------------
+queryid  | 1706875330285151739
+calls    | 50
+mean_ms  | 179.443
+total_ms | 8972.173
+rows     | 3
+query    | UPDATE sections                                                                                                                              +
+         |                            SET enrolled_count = enrolled_count + $2, version = version + $3                                                  +
+         |                          WHERE id = $1 AND enrolled_count < capacity                                                                         +
+         |                      RETURNING id
+-[ RECORD 6 ]-------------------------------------------------------------------------------------------------------------------------------------------
+queryid  | -8719786839234178848
+calls    | 101
+mean_ms  | 62.475
+total_ms | 6310.022
+rows     | 3
+query    | UPDATE sections SET enrolled_count = enrolled_count + $3, version = version + $4 WHERE id = $1 AND version = $2 AND enrolled_count < capacity
+-[ RECORD 7 ]-------------------------------------------------------------------------------------------------------------------------------------------
+queryid  | 5599641307068657863
+calls    | 163
+mean_ms  | 30.198
+total_ms | 4922.349
+rows     | 163
+query    | UPDATE sections SET enrolled_count = enrolled_count + $2, version = version + $3 WHERE id = $1
+-[ RECORD 8 ]-------------------------------------------------------------------------------------------------------------------------------------------
+queryid  | 1736701844539890195
+calls    | 45
+mean_ms  | 41.756
+total_ms | 1879.033
+rows     | 45
+query    | SELECT capacity, enrolled_count FROM sections WHERE id = $1 FOR UPDATE
+-[ RECORD 9 ]-------------------------------------------------------------------------------------------------------------------------------------------
+queryid  | 7100413684787772267
+calls    | 4816
+mean_ms  | 0.046
+total_ms | 222.028
+rows     | 4816
+query    | SELECT id, student_no, name, role, major FROM users WHERE id = $1
+-[ RECORD 10 ]------------------------------------------------------------------------------------------------------------------------------------------
+queryid  | 8127542372839726812
+calls    | 27
+mean_ms  | 8.006
+total_ms | 216.166
+rows     | 0
+query    | CREATE TABLE users (                                                                                                                         +
+         |     id            BIGSERIAL PRIMARY KEY,                                                                                                     +
+         |     student_no    VARCHAR(20)  NOT NULL,                                                                                                     +
+         |     name          VARCHAR(50)  NOT NULL,                                                                                                     +
+         |     password_hash VARCHAR(100) NOT NULL,                                                                                                     +
+         |     role          user_role    NOT NULL DEFAULT 'student',                                                                                   +
+         |     major         VARCHAR(50)  NOT NULL DEFAULT '',                                                                                          +
+         |     created_at    TIMESTAMPTZ  NOT NULL DEFAULT now()                                                                                        +
+         | )
+

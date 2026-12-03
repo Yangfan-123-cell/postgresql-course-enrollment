@@ -41,11 +41,11 @@ else
   echo "backend/pyproject.toml not created yet, skipping pytest"
 fi
 
-echo "== 3. Frontend build (if frontend/ exists) =="
-if [ -f frontend/package.json ]; then
+echo "== 3. Frontend build (if frontend/node_modules exists) =="
+if [ -f frontend/package.json ] && [ -d frontend/node_modules ]; then
   (cd frontend && npm run build --silent)
 else
-  echo "frontend not ready yet, skipping build"
+  echo "frontend/node_modules not installed locally, skipping host npm build"
 fi
 
 echo "== precheck ok =="
