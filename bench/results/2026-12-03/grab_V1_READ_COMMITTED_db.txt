@@ -1,0 +1,26 @@
+ id | capacity | enrolled_count | actual | drift 
+----+----------+----------------+--------+-------
+(0 rows)
+
+ id | capacity | enrolled_count 
+----+----------+----------------
+(0 rows)
+
+ student_id | section_id | count 
+------------+------------+-------
+(0 rows)
+
+ id | capacity | enrolled_count | waiting 
+----+----------+----------------+---------
+(0 rows)
+
+ id | enrolled_count | capacity | active | waiting 
+----+----------------+----------+--------+---------
+  1 |             60 |       60 |     60 |     140
+(1 row)
+
+    datname    | blks_hit | blks_read | buffer_hit_pct 
+---------------+----------+-----------+----------------
+ course_select |  2326186 |      1322 |          99.94
+(1 row)
+

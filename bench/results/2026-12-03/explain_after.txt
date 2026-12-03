@@ -1,0 +1,90 @@
+=== Experiment indexes ===
+           indexname            
+--------------------------------
+ idx_courses_dept_archived
+ idx_enrollments_section_status
+ idx_enrollments_student_status
+ idx_sections_term_hot
+(4 rows)
+
+=== 1. Section 1 active roster ===
+                                                                          QUERY PLAN                                                                          
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=158.92..159.02 rows=38 width=32) (actual time=0.450..0.452 rows=30 loops=1)
+   Sort Key: e.created_at, e.id
+   Sort Method: quicksort  Memory: 26kB
+   Buffers: shared hit=49 read=2
+   ->  Hash Join  (cost=84.31..157.92 rows=38 width=32) (actual time=0.425..0.432 rows=30 loops=1)
+         Hash Cond: (e.student_id = u.id)
+         Buffers: shared hit=43 read=2
+         ->  Index Scan using idx_enrollments_section_status on enrollments e  (cost=0.29..73.80 rows=38 width=24) (actual time=0.026..0.029 rows=30 loops=1)
+               Index Cond: ((section_id = 1) AND (status = 'ACTIVE'::enrollment_state))
+               Buffers: shared hit=4 read=2
+         ->  Hash  (cost=59.01..59.01 rows=2001 width=24) (actual time=0.392..0.393 rows=2001 loops=1)
+               Buckets: 2048  Batches: 1  Memory Usage: 134kB
+               Buffers: shared hit=39
+               ->  Seq Scan on users u  (cost=0.00..59.01 rows=2001 width=24) (actual time=0.004..0.183 rows=2001 loops=1)
+                     Buffers: shared hit=39
+ Planning:
+   Buffers: shared hit=223 read=5
+ Planning Time: 0.610 ms
+ Execution Time: 0.486 ms
+(19 rows)
+
+=== 2. Open sections by term and department, most enrolled first ===
+                                                          QUERY PLAN                                                          
+------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=18.22..18.24 rows=10 width=46) (actual time=0.080..0.082 rows=20 loops=1)
+   Buffers: shared hit=15
+   ->  Sort  (cost=18.22..18.24 rows=10 width=46) (actual time=0.079..0.080 rows=20 loops=1)
+         Sort Key: s.enrolled_count DESC, s.id
+         Sort Method: quicksort  Memory: 27kB
+         Buffers: shared hit=15
+         ->  Hash Join  (cost=5.88..18.05 rows=10 width=46) (actual time=0.027..0.064 rows=30 loops=1)
+               Hash Cond: (s.course_id = c.id)
+               Buffers: shared hit=12
+               ->  Seq Scan on sections s  (cost=0.00..12.00 rows=67 width=24) (actual time=0.003..0.030 rows=200 loops=1)
+                     Filter: ((enrolled_count < capacity) AND ((term)::text = '2026-FALL'::text))
+                     Buffers: shared hit=9
+               ->  Hash  (cost=5.50..5.50 rows=30 width=38) (actual time=0.020..0.020 rows=30 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 11kB
+                     Buffers: shared hit=3
+                     ->  Seq Scan on courses c  (cost=0.00..5.50 rows=30 width=38) (actual time=0.003..0.015 rows=30 loops=1)
+                           Filter: ((NOT archived) AND ((dept)::text = '数学'::text))
+                           Rows Removed by Filter: 170
+                           Buffers: shared hit=3
+ Planning:
+   Buffers: shared hit=175 read=2
+ Planning Time: 0.467 ms
+ Execution Time: 0.100 ms
+(23 rows)
+
+=== 3. Student 2 active courses ===
+                                                                          QUERY PLAN                                                                           
+---------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=27.98..27.99 rows=4 width=48) (actual time=0.063..0.064 rows=1 loops=1)
+   Sort Key: e.created_at DESC, e.id DESC
+   Sort Method: quicksort  Memory: 25kB
+   Buffers: shared hit=14
+   ->  Nested Loop  (cost=14.49..27.94 rows=4 width=48) (actual time=0.027..0.060 rows=1 loops=1)
+         Buffers: shared hit=14
+         ->  Hash Join  (cost=14.34..26.88 rows=4 width=32) (actual time=0.022..0.055 rows=1 loops=1)
+               Hash Cond: (s.id = e.section_id)
+               Buffers: shared hit=12
+               ->  Seq Scan on sections s  (cost=0.00..11.00 rows=200 width=16) (actual time=0.002..0.028 rows=200 loops=1)
+                     Buffers: shared hit=9
+               ->  Hash  (cost=14.29..14.29 rows=4 width=24) (actual time=0.010..0.011 rows=1 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                     Buffers: shared hit=3
+                     ->  Index Scan using uq_enrollments_active on enrollments e  (cost=0.28..14.29 rows=4 width=24) (actual time=0.008..0.008 rows=1 loops=1)
+                           Index Cond: (student_id = 2)
+                           Buffers: shared hit=3
+         ->  Index Scan using courses_pkey on courses c  (cost=0.14..0.26 rows=1 width=32) (actual time=0.003..0.003 rows=1 loops=1)
+               Index Cond: (id = s.course_id)
+               Buffers: shared hit=2
+ Planning:
+   Buffers: shared hit=32 read=1
+ Planning Time: 0.198 ms
+ Execution Time: 0.084 ms
+(24 rows)
+
