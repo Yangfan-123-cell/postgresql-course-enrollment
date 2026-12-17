@@ -289,17 +289,6 @@ b,
   color: #a9c0dd;
   margin-top: 2px;
 }
-.term-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #879bb5;
-  flex-shrink: 0;
-}
-.term-dot.live {
-  background: #3dd598;
-  box-shadow: 0 0 0 4px rgba(61, 213, 152, 0.22);
-}
 .nav-label {
   font-size: 0.72rem;
   letter-spacing: 0.08em;
@@ -712,54 +701,44 @@ footer {
 .round-banner {
   display: flex;
   align-items: center;
-  gap: 28px;
-  background: linear-gradient(120deg, #e9f1fd 0%, #f5f8fe 60%, #fdf8ee 100%);
-  border: 1px solid #d6e2f4;
-  padding: 24px 28px;
+  justify-content: space-between;
+  gap: 20px;
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(110deg, #123357, #26528a 64%, #1b4273);
   border-radius: 14px;
-  margin-bottom: 22px;
-  box-shadow: var(--shadow-sm);
+  padding: 20px 30px;
+  margin-bottom: 18px;
+  color: white;
+  overflow: hidden;
 }
-.round-main {
-  flex: 1;
-  min-width: 240px;
+.round-banner::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -6px;
+  z-index: -1;
+  background: url("/campus.svg") no-repeat 44% bottom / min(45%, 460px) auto;
+  opacity: 0.6;
 }
-.round-main h2 {
-  font-size: 1.32rem;
-  margin: 10px 0 6px;
-  color: #0e2240;
+.round-main h1 {
+  color: white;
+  line-height: 1.4;
+  margin-bottom: 12px;
 }
-.round-main p {
-  font-size: 0.84rem;
-  color: #536b89;
-  margin: 0;
+.round-main .eyebrow {
+  font-size: 0.8rem;
+  letter-spacing: .08em;
+  color: #cadff6;
 }
-.countdown {
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid #dce6f5;
-  border-radius: 10px;
-  padding: 12px 16px;
-  text-align: center;
+.cart-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  color: #ffe0a3;
 }
-.countdown small {
-  display: block;
-  font-size: 0.74rem;
-  color: var(--muted);
-  margin-bottom: 4px;
-}
-.countdown > div {
-  display: flex;
-  gap: 10px;
-  align-items: baseline;
-}
-.countdown span {
-  font-size: 0.76rem;
-  color: var(--muted);
-}
-.countdown b {
-  font-size: 1.35rem;
-  color: var(--navy);
-  margin-right: 2px;
+.cart-link:hover {
+  text-decoration: underline;
 }
 .banner-stats {
   display: grid;
@@ -772,43 +751,42 @@ footer {
 }
 .hero-stat strong {
   display: block;
-  font-size: 1.85rem;
-  line-height: 1.1;
-  color: var(--primary);
+  font-size: 1.7rem;
+  line-height: 1.3;
+  color: white;
 }
 .hero-stat span {
-  font-size: 0.78rem;
-  color: var(--muted);
+  font-size: .82rem;
+  color: #e2eeff;
 }
 .credit-track {
   grid-column: 1 / -1;
 }
 .credit-bar {
   position: relative;
-  height: 6px;
-  background: #dce5f2;
-  border-radius: 99px;
+  height: 5px;
+  background: #5979a1;
+  border-radius: 6px;
   overflow: hidden;
-  margin-bottom: 5px;
+  margin-bottom: 6px;
 }
 .credit-bar span {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, #255fc6, #3b82f6);
-  border-radius: 99px;
-  transition: width 0.3s ease;
+  background: #ffdb95;
+  transition: width .3s ease;
 }
 .credit-bar i {
   position: absolute;
   top: 0;
   bottom: 0;
   width: 2px;
-  background: #b8872d;
+  background: white;
 }
 .credit-track small {
   display: block;
-  font-size: 0.74rem;
-  color: #5b718c;
+  font-size: .76rem;
+  color: #d4e4f7;
 }
 
 .filter-panel {
@@ -894,6 +872,10 @@ footer {
   background: #fff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
   transition: transform 0.18s ease;
+}
+.switch input:focus-visible + span {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
 }
 .switch input:checked + span {
   background: var(--primary);
@@ -1735,7 +1717,16 @@ td small {
 }
 .compact .timetable {
   grid-template-rows: 42px repeat(12, 42px);
-  min-width: 540px;
+  --period-col: 50px;
+  --day-col: 78px;
+  min-width: 440px;
+}
+.compact .timetable-course {
+  padding: 4px;
+  margin: 2px;
+}
+.compact .timetable-course span {
+  line-height: 1.25;
 }
 .grid-heading {
   text-align: center;
@@ -1964,80 +1955,16 @@ td small {
   font-size: 1rem;
   margin-bottom: 28px;
 }
-.feature-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+.campus {
+  width: 100%;
+  max-width: 770px;
+  align-self: center;
 }
-.feature-list li {
-  display: flex;
-  gap: 11px;
-  align-items: flex-start;
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+#login-password {
+  padding-right: 46px;
 }
-.feature-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: rgba(228, 194, 122, 0.16);
-  color: #ebd08f;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.feature-list strong {
-  display: block;
-  font-size: 0.88rem;
-  color: #fff;
-}
-.feature-list small {
-  display: block;
-  font-size: 0.76rem;
-  color: #a4bddc;
-}
-.login-rounds {
-  list-style: none;
-  padding: 18px 0 0;
-  margin: 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-.login-rounds li {
-  font-size: 0.8rem;
-  color: #9ab3d4;
-}
-.login-rounds li i {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #6f8aaf;
-  margin-right: 6px;
-}
-.login-rounds li.current i {
-  background: #3dd598;
-}
-.login-rounds li.current strong {
-  color: #fff;
-}
-.login-rounds strong {
-  color: #d6e4f5;
-  margin-right: 6px;
-}
-.login-rounds small {
-  display: block;
-  margin-top: 3px;
-  font-size: 0.72rem;
-  color: #829ec2;
+#login-password::-ms-reveal {
+  display: none;
 }
 
 .login-form {
@@ -2139,6 +2066,16 @@ td small {
     flex-wrap: wrap;
     gap: 18px;
   }
+  .round-banner::before {
+    background-size: 35% auto;
+    background-position-x: 39%;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1000px) {
+  .round-banner::before {
+    display: none;
+  }
 }
 
 @media (max-width: 760px) {
@@ -2202,11 +2139,16 @@ td small {
   .round-banner {
     padding: 18px;
   }
-  .countdown {
-    width: 100%;
+  .round-banner::before {
+    background-size: 50% auto;
+    background-position: right 60px;
   }
-  .countdown > div {
-    justify-content: center;
+  .pagination .page-num {
+    display: none;
+  }
+  .section-heading h2 span {
+    display: block;
+    margin-left: 0;
   }
   .banner-stats {
     width: 100%;
@@ -2253,7 +2195,7 @@ td small {
     padding: 28px 22px;
   }
   .login-hero,
-  .login-rounds {
+  .campus {
     display: none;
   }
   .login-form {

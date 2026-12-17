@@ -1,6 +1,6 @@
 # 杨帆 · 学生端与教务管理前端
 
-使用 Vue 3、TypeScript、Vite、Pinia、Vue Router 和 Axios。全部 HTTP 请求集中在 `src/api/`，业务页面不内联后端 URL；没有修改其他成员的数据库、后端、公共组件和设计文档。
+使用 Vue 3、TypeScript、Vite、Pinia、Vue Router 和 Axios。业务页面通过 `src/api/` 访问接口，选课单和周课表共用 `TimetableGrid`。
 
 ## 运行与检查
 
@@ -31,24 +31,19 @@ npm test
 | 路径            | 内容                                                                                  |
 | --------------- | ------------------------------------------------------------------------------------- |
 | `/login`        | 登录、失败提示、会话恢复、退出与过期重定向                                            |
-| `/hall`         | 学期、关键词、院系 ID、余位筛选、分页、201/202/错误三态                               |
+| `/hall`         | 学期、关键词、院系名称、余位筛选、分页、201/202/错误三态                               |
+| `/cart`         | 意向课收藏、批量冲突检查、学分预估与逐门提交 |
+| `/overview`     | 学分统计、院系分布和学期日程 |
 | `/sections/:id` | 课程详情、时间、容量、候补选项、冲突详情                                              |
 | `/my-courses`   | 课程、学分、选课时间、确认退课与刷新                                                  |
 | `/waitlist`     | 排位、容量、确认放弃候补、晋升后状态刷新                                              |
 | `/timetable`    | 周一至周日、1–12 节，服务端颜色与跨节次布局                                           |
 | `/admin`        | 课程创建/编辑/归档，教学班创建/编辑、多段排课校验、名单分页及 CSV 下载、选课开放/关闭 |
 
-学生与管理员有独立路由守卫，token 使用 sessionStorage 并通过 Axios 添加 Bearer 头。按钮提交期间禁用，错误展示服务端消息。课程院系 ID 需要按后端约定填写，目前契约没有院系列表接口；课程编辑不提交猜测的院系 ID。课表暂在 view 内实现，供 E 交付公共 TimetableGrid 后替换，未占用 `src/components/`。
+学生与管理员有独立路由守卫，token 使用 sessionStorage 并通过 Axios 添加 Bearer 头。按钮提交期间禁用，错误展示服务端消息。院系下拉选项位于 `src/views/config.ts`，对应后端默认的 `department_names` 配置。课程编辑保留原院系。
 
-## 验证结果（2026-11-20）
+## 验证结果（2026-12-17）
 
-- `npm run build`：通过，包含 `vue-tsc --noEmit`。
-- `npm test`：5 组 Edge 浏览器测试，覆盖登录失败/过期、角色限制、分页/搜索/空态、移动端无横向溢出、201 选课、202 候补、409 满员/重复/时间冲突、退课、放弃候补、课表、课程创建编辑、教学班创建编辑、排课重叠和容量校验、名单和 CSV 下载、开放/关闭选课。
-- `npm audit`：未发现已知依赖漏洞。
-- 截图输出至被 Git 忽略的 `test-results/`：`hall-desktop.png`、`hall-mobile.png`、`timetable-desktop.png`、`admin-desktop.png`。
-
-## 联调交接与限制
-
-接口依据 `docs/02_接口设计.md` v0.1，`src/api/types.ts` 是手写契约类型，并非已从后端生成。C 尚未交付 OpenAPI，后端就绪后运行 `npm run gen:api` 生成 `src/api/generated.ts`，核对字段并接入类型。尤其需要确认 `/me/enrollments` 中 `course` 的完整结构、管理教学班对象的完整字段，以及 `dept_id` 与当前 SQL `dept` 字符串的映射。
-
-目前没有真实后端，浏览器测试使用独立 MSW 拦截层，因此**未验证真实 JWT、PostgreSQL、候补自动晋升与并发正确性，也未完成真实 API 联调**。Mock 名单和计数是演示夹具，不模拟数据库事务或队列晋升，不能作为数据库实验结果。统计看板和审计对账属于 E，未包含在本次实现。
+- 运行 `npm run build` 通过类型检查与生产打包。
+- 运行 `npm test` 通过 7 组 Edge 和 MSW 浏览器用例。新增用例检查批量提交的冲突筛除、候补学分、单独择一及正式课表显示。
+- 联调使用 FastAPI 和 PostgreSQL 16.16。两个学生账号分别执行排队与退课，验证旧页面取消候补时的 409 提示、晋升后的课程名单以及管理员导出 CSV 的来源字段。

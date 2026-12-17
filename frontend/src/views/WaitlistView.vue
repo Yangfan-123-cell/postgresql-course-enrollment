@@ -61,7 +61,7 @@ onMounted(load);
 
   <p class="notice info-banner">
     <Icon name="info" :size="16" />
-    晋升机制：按入队先后顺序自动递补；若晋升时与已选课程时间冲突，系统将顺延至下一位候选同学。
+    退课后按入队顺序递补。若此时与已选课程冲突，名额顺延给下一位同学。
   </p>
 
   <p v-if="error" role="alert" class="notice error">{{ error }}</p>
@@ -80,7 +80,7 @@ onMounted(load);
         <strong>{{ item.position }}</strong>
         <div>
           <span>当前排位</span>
-          <small>{{ item.position <= 2 ? "位次靠前，晋升机会较高" : "按加入顺序等待空额" }}</small>
+          <small>{{ item.position === 1 ? "已在队首，等待空位" : `前面还有 ${item.position - 1} 人` }}</small>
         </div>
       </div>
       <div class="capacity-line">

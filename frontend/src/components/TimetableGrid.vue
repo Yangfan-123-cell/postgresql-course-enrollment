@@ -17,7 +17,7 @@ const groupEnds = PERIOD_GROUPS.map((g) => g.to);
 <template>
   <div
     class="timetable"
-    :style="{ gridTemplateColumns: `76px repeat(${days}, minmax(96px, 1fr))` }"
+    :style="{ gridTemplateColumns: `var(--period-col, 76px) repeat(${days}, minmax(var(--day-col, 96px), 1fr))` }"
   >
     <div class="grid-heading corner">节次</div>
     <div

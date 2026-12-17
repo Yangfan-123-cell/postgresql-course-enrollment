@@ -4,7 +4,7 @@ import { api } from "../api";
 import { errorMessage } from "../api/client";
 import type { Course, Section, Roster, Meeting } from "../api/types";
 import Icon from "./widgets/Icon.vue";
-import { TERM } from "./config";
+import { DEPARTMENTS, TERM } from "./config";
 import { dateText, fillLevel, meetingText } from "./format";
 
 const tab = ref<"courses" | "sections">("courses"),
@@ -203,8 +203,7 @@ onMounted(async () => {
   void load();
   try {
     const data = await api.adminSections({ term: term.value, page: 1, size: 20 });
-    sections.value = data.items;
-    selectionOpen.value = data.items[0]?.selection_open;
+    if (selectionOpen.value === undefined) selectionOpen.value = data.items[0]?.selection_open;
   } catch {
     // 忽略预加载状态错误
   }
@@ -240,21 +239,21 @@ onMounted(async () => {
     </div>
   </div>
 
-  <div class="stat-strip">
+  <div v-if="tab === 'sections'" class="stat-strip">
     <div class="stat-tile">
-      <span>当前视图记录</span>
+      <span>符合条件的教学班</span>
       <strong>{{ total }} <small>条</small></strong>
     </div>
     <div class="stat-tile">
-      <span>学期教学班</span>
+      <span>本页教学班</span>
       <strong>{{ sections.length }} <small>个</small></strong>
     </div>
     <div class="stat-tile">
-      <span>已选人次 / 总容量</span>
+      <span>本页已选人次 / 容量</span>
       <strong>{{ sectionSummary.enrolled }} <small>/ {{ sectionSummary.cap }}</small></strong>
     </div>
     <div class="stat-tile">
-      <span>候补队列人数</span>
+      <span>本页候补人次</span>
       <strong>{{ sectionSummary.wait }} <small>人</small></strong>
     </div>
   </div>
@@ -452,12 +451,9 @@ onMounted(async () => {
               required
           /></label>
           <label v-if="!editId"
-            >院系 ID<input
-              v-model.number="courseForm.dept_id"
-              type="number"
-              min="1"
-              required
-          /></label>
+            >院系<select v-model="courseForm.dept_id" required>
+              <option v-for="dept in DEPARTMENTS" :key="dept.id" :value="dept.id">{{ dept.name }}</option>
+            </select></label>
         </div>
         <label v-if="editId" class="inline"
           ><input v-model="courseForm.archived" type="checkbox" />归档课程</label

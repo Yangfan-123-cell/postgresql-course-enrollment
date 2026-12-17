@@ -8,6 +8,15 @@ export const TERM = {
   short: "2026 秋季",
 };
 
+// 选项的值对应后端 department_names 配置。
+export const DEPARTMENTS = [
+  { id: 1, name: "计算机" },
+  { id: 2, name: "软件工程" },
+  { id: 3, name: "数学" },
+  { id: 4, name: "物理" },
+  { id: 5, name: "电子" },
+];
+
 export const TERMS = [
   { code: "2026-FALL", name: "2026 秋季学期" },
   { code: "2026-SPRING", name: "2026 春季学期" },
@@ -149,7 +158,7 @@ export const NOTICES: Notice[] = [
 
 export const RULES = [
   "选课结果以服务端提交结果为准，页面名额仅供参考。",
-  "同一教学班不可重复选择，已候补的课程也视为已选。",
+  "同一教学班不可重复选择，候补期间无需重复提交。",
   "与已选课程时间冲突的教学班将被拒绝。",
   "满员课程可加入候补，退出后再次加入需重新排队。",
 ];

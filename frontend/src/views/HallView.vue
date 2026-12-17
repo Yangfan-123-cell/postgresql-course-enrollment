@@ -8,8 +8,7 @@ import type { Section } from "../api/types";
 import { useEnrollment } from "../stores/enrollment";
 import { useCart } from "../stores/cart";
 import Icon from "./widgets/Icon.vue";
-import { useNow } from "./widgets/useNow";
-import { CREDIT_RULE, TERM, TERMS, activeRound, countdown } from "./config";
+import { CREDIT_RULE, DEPARTMENTS, TERM, TERMS } from "./config";
 import {
   conflictNames,
   fillLevel,
@@ -38,15 +37,11 @@ const query = reactive({
   page: 1,
   size: 9,
 });
-const now = useNow();
-const round = computed(() => activeRound(now.value));
-const left = computed(() =>
-  round.value ? countdown(round.value.target, now.value) : undefined,
-);
 const pages = computed(() => Math.max(1, Math.ceil(total.value / query.size)));
-const termName = computed(
-  () => TERMS.find((t) => t.code === query.term)?.name ?? query.term,
-);
+const visiblePages = computed(() => {
+  const start = Math.max(1, Math.min(query.page - 2, pages.value - 4));
+  return Array.from({ length: Math.min(5, pages.value) }, (_, i) => start + i);
+});
 const enrolledRefs = computed(() =>
   store.items.map((e) => ({
     id: e.section_id,
@@ -75,6 +70,13 @@ async function load(silent = false) {
   try {
     const data = await api.sections({ ...query });
     if (id === requestId) {
+      // 选择最后一个余位后，原来的尾页可能已经不存在。
+      const lastPage = Math.max(1, Math.ceil(data.total / query.size));
+      if (query.page > lastPage) {
+        query.page = lastPage;
+        await load(true);
+        return;
+      }
       sections.value = data.items;
       total.value = data.total;
     }
@@ -144,37 +146,14 @@ onMounted(async () => {
 });
 </script>
 <template>
-  <div class="page-heading">
-    <div>
-      <p class="eyebrow">COURSE EXPLORER</p>
-      <h1>选课大厅</h1>
-      <p class="muted">探索感兴趣的课程，安排属于你的学习节奏。</p>
-    </div>
-    <div class="heading-actions">
-      <RouterLink to="/cart" class="btn ghost"
-        ><Icon name="bookmark" />我的选课单<span class="count">{{ cart.items.length }}</span></RouterLink
-      >
-      <span class="term-tag"><Icon name="calendar" :size="15" />{{ termName }}</span>
-    </div>
-  </div>
-
   <section class="round-banner">
     <div class="round-main">
-      <span class="badge gold"
-        ><Icon name="sparkle" :size="14" />{{
-          round ? `${round.round.name} · ${round.running ? "进行中" : "即将开始"}` : "本学期选课已结束"
-        }}</span
-      >
-      <h2>下一段学习，从这里开始。</h2>
-      <p>选课结果以提交时为准，满员课程可加入候补队列；名额与冲突由服务端实时校验。</p>
-    </div>
-    <div v-if="round && left" class="countdown" aria-label="轮次倒计时">
-      <small>{{ round.running ? "距本轮截止" : "距本轮开始" }}</small>
-      <div>
-        <span><b>{{ left.days }}</b>天</span>
-        <span><b>{{ String(left.hours).padStart(2, "0") }}</b>时</span>
-        <span><b>{{ String(left.minutes).padStart(2, "0") }}</b>分</span>
-      </div>
+      <p class="eyebrow">{{ TERMS.find((t) => t.code === query.term)?.name }}</p>
+      <h1>选课大厅</h1>
+      <RouterLink to="/cart" class="cart-link">
+        <Icon name="bookmark" :size="16" />我的选课单 ({{ cart.items.length }})
+        <Icon name="arrow-right" :size="16" />
+      </RouterLink>
     </div>
     <div class="banner-stats">
       <div class="hero-stat">
@@ -206,17 +185,13 @@ onMounted(async () => {
           placeholder="搜索课程名称 / 课程号"
         />
       </div>
-      <select v-model="query.term" aria-label="学期" required>
+      <select v-model="query.term" aria-label="学期" required @change="search">
         <option v-for="t in TERMS" :key="t.code" :value="t.code">{{ t.name }}</option>
       </select>
-      <input
-        v-model.number="query.dept_id"
-        type="number"
-        min="1"
-        aria-label="院系 ID"
-        placeholder="院系 ID（可选）"
-        class="narrow"
-      />
+      <select v-model="query.dept_id" aria-label="开课院系" @change="search">
+        <option :value="undefined">全部院系</option>
+        <option v-for="dept in DEPARTMENTS" :key="dept.id" :value="dept.id">{{ dept.name }}</option>
+      </select>
       <button class="primary"><Icon name="search" :size="16" />搜索</button>
     </div>
     <div class="filter-options">
@@ -224,7 +199,7 @@ onMounted(async () => {
         ><input v-model="query.only_open" type="checkbox" @change="search" /><span></span>仅看有余位</label
       >
       <label class="switch"
-        ><input v-model="hideConflict" type="checkbox" /><span></span>隐藏时间冲突课程</label
+        ><input v-model="hideConflict" type="checkbox" /><span></span>隐藏本页冲突课程</label
       >
       <div class="legend">
         <span><i class="lv low"></i>充足</span>
@@ -244,7 +219,7 @@ onMounted(async () => {
 
   <div class="section-heading">
     <h2>
-      全部教学班 <span class="muted small">{{ total }} 个结果</span>
+      教学班 <span class="muted small">共 {{ total }} 个<span v-if="hideConflict">本页显示 {{ shown.length }} 个</span></span>
     </h2>
     <div class="segmented" role="group" aria-label="显示方式">
       <button type="button" :class="{ active: view === 'card' }" @click="setView('card')">
@@ -262,7 +237,7 @@ onMounted(async () => {
   <div v-else-if="loading" class="empty">正在加载课程…</div>
   <div v-else-if="!shown.length && !error" class="empty-state">
     <Icon name="search" :size="34" />
-    <p>暂无匹配课程，试试调整搜索条件。</p>
+    <p>{{ sections.length ? "本页课程均有时间冲突，请翻页或关闭冲突筛选。" : "暂无匹配课程，试试调整搜索条件。" }}</p>
   </div>
   <div v-else-if="view === 'card'" class="course-grid">
     <SectionCard
@@ -273,7 +248,7 @@ onMounted(async () => {
         <span class="course-code">{{ section.course.code }}</span>
         <span
           class="badge"
-          :class="section.remaining > 0 ? (section.remaining <= 5 ? 'red' : 'green') : 'amber'"
+          :class="section.remaining === 0 ? 'red' : fillLevel(section.enrolled_count, section.capacity) === 'high' ? 'amber' : 'green'"
           >{{
             section.remaining > 0 ? `余 ${section.remaining} 位` : "已满 · 可候补"
           }}</span
@@ -402,12 +377,12 @@ onMounted(async () => {
     </table>
   </div>
 
-  <nav class="pagination" aria-label="分页">
+  <nav v-if="pages > 1" class="pagination" aria-label="分页">
     <button :disabled="query.page <= 1 || loading" @click="go(query.page - 1)">
       <Icon name="chevron-left" :size="15" />上一页
     </button>
     <button
-      v-for="p in pages"
+      v-for="p in visiblePages"
       :key="p"
       class="page-num"
       :class="{ active: p === query.page }"

@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { api } from "../api";
+import { TOKEN_KEY } from "../api/client";
 import type { Enrollment, Waitlist } from "../api/types";
 export const useEnrollment = defineStore("enrollment", () => {
   const items = ref<Enrollment[]>([]);
@@ -10,10 +11,12 @@ export const useEnrollment = defineStore("enrollment", () => {
     items.value.reduce((sum, e) => sum + e.course.credits, 0),
   );
   async function refresh() {
+    const token = sessionStorage.getItem(TOKEN_KEY);
     const [enrolled, waitlist] = await Promise.all([
       api.enrollments(),
       api.waitlist(),
     ]);
+    if (sessionStorage.getItem(TOKEN_KEY) !== token) return;
     items.value = enrolled.items;
     waiting.value = waitlist.items;
   }

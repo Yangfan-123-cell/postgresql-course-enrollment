@@ -89,12 +89,10 @@ onBeforeUnmount(() => {
         >
       </RouterLink>
       <div class="term-card">
-        <span class="term-dot" :class="{ live: round?.running }"></span>
+        <Icon name="calendar" :size="19" />
         <div>
           <strong>{{ TERM.short }}</strong>
-          <small>{{
-            round ? `${round.round.name}${round.running ? "进行中" : "即将开始"}` : "本学期选课已结束"
-          }}</small>
+          <small>{{ isAdmin ? "教务管理中心" : "研究生选课服务" }}</small>
         </div>
       </div>
       <nav aria-label="主导航">
@@ -110,7 +108,7 @@ onBeforeUnmount(() => {
       </nav>
       <div class="sidebar-note">
         <Icon name="shield" :size="16" />
-        <span>高级数据库系统<br />PostgreSQL 高并发选课平台</span>
+        <span>研究生教育<br />课程选修与学业管理</span>
       </div>
     </aside>
     <main class="workspace">
@@ -158,7 +156,7 @@ onBeforeUnmount(() => {
             <span class="user-meta">
               <strong>{{ auth.user?.name }}</strong>
               <small>{{
-                isAdmin ? "教务管理员" : `${auth.user?.student_no} · ${auth.user?.major ?? "研究生"}`
+                isAdmin ? "教务管理员" : `${auth.user?.student_no} · ${auth.user?.major ?? "学生"}`
               }}</small>
             </span>
           </div>
@@ -170,7 +168,7 @@ onBeforeUnmount(() => {
       <div class="page"><RouterView /></div>
       <footer>
         <span>课序 · PostgreSQL 高并发选课系统</span>
-        <span>2026 / 高级数据库课程项目 · 建议使用 Edge / Chrome 最新版</span>
+        <span>2026 学年 · 研究生教务</span>
       </footer>
     </main>
   </div>

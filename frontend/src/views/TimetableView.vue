@@ -34,6 +34,22 @@ const enrolledRefs = computed(() =>
   })),
 );
 
+// 冲突课程单列说明，避免意向课遮住同一格的正式课程。
+const planned = computed(() =>
+  cart.items.filter((c) => c.term === data.value.term && !enrolledIds.value.has(c.section_id)),
+);
+const plannedConflicts = computed(() => {
+  const refs = planned.value.map((c) => ({
+    id: c.section_id, name: c.name, meetings: c.meetings,
+  }));
+  const results = new Map<number, string>();
+  for (const c of planned.value) {
+    const names = conflictNames(c.meetings, [...enrolledRefs.value, ...refs], c.section_id);
+    if (names.length) results.set(c.section_id, c.name);
+  }
+  return results;
+});
+
 const gridCells = computed<GridCell[]>(() => {
   const real: GridCell[] = data.value.cells.map((c, i) => ({
     key: `real-${c.section_id}-${i}`,
@@ -46,25 +62,19 @@ const gridCells = computed<GridCell[]>(() => {
     to: `/sections/${c.section_id}`,
   }));
   if (!showCart.value) return real;
-  const ghost: GridCell[] = cart.items
-    .filter((item) => !enrolledIds.value.has(item.section_id))
+  const ghost: GridCell[] = planned.value
+    .filter((item) => !plannedConflicts.value.has(item.section_id))
     .flatMap((item) => {
-      const conflicts = conflictNames(
-        item.meetings,
-        enrolledRefs.value,
-        item.section_id,
-      );
       return item.meetings.map((m, i) => ({
         key: `cart-${item.section_id}-${i}`,
         weekday: m.weekday,
         start_period: m.start_period,
         end_period: m.end_period,
         title: item.name,
-        sub: conflicts.length ? "与已选课程冲突" : `${m.start_period}–${m.end_period} 节 · 选课单`,
-        color: conflicts.length ? "#c43e3b" : colorOf(item.section_id),
+        sub: `${m.start_period}–${m.end_period} 节 · 选课单`,
+        color: colorOf(item.section_id),
         to: `/sections/${item.section_id}`,
         ghost: true,
-        conflict: conflicts.length > 0,
       }));
     });
   return [...real, ...ghost];
@@ -151,17 +161,21 @@ onMounted(load);
       </label>
       <label class="switch">
         <input v-model="showCart" type="checkbox" /><span></span>叠加选课单预览 ({{
-          cart.items.length
+          planned.length
         }})
       </label>
     </div>
     <div class="legend">
       <span><i class="sw solid"></i>已选课程</span>
       <span><i class="sw ghost"></i>选课单意向</span>
-      <span><i class="sw conflict"></i>时间冲突</span>
     </div>
   </div>
 
+  <p v-if="showCart && plannedConflicts.size" class="notice">
+    <Icon name="alert" :size="16" />
+    {{ [...plannedConflicts.values()].join("、") }} 存在时间冲突，已从预览中隐藏。
+    <RouterLink to="/cart">查看选课单</RouterLink>
+  </p>
   <p v-if="error" role="alert" class="notice error">{{ error }}</p>
   <p v-if="loading" class="empty">加载中…</p>
   <div v-else class="panel timetable-wrap">
