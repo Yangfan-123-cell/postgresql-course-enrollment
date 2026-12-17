@@ -1,11 +1,11 @@
-// S2. Run with the same VUS, DURATION and TERM for both Redis configurations.
+// S2. 两组使用相同的 VUS、DURATION 和 COURSE_TERM，避免误读终端变量 TERM。
 import http from 'k6/http';
-import { sleep } from 'k6';
+import { check, sleep } from 'k6';
 import { SharedArray } from 'k6/data';
 import { Counter, Trend } from 'k6/metrics';
 
 const BASE = __ENV.BASE || 'http://localhost:8000';
-const TERM = __ENV.TERM || '2026-FALL';
+const COURSE_TERM = __ENV.COURSE_TERM || '2026-FALL';
 
 const fileTokens = __ENV.TOKENS_FILE
   ? new SharedArray('browse token', () => {
@@ -23,6 +23,7 @@ const serverError = new Counter('server_error_5xx');
 const status200 = new Counter('status_200');
 
 export const options = {
+  thresholds: { checks: ['rate==1'] },
   scenarios: {
     browse: {
       executor: 'constant-vus',
@@ -47,7 +48,7 @@ export function setup() {
 export default function (data) {
   const token = fileTokens ? fileTokens[0] : data.token;
   const res = http.get(
-    `${BASE}/api/v1/sections?term=${encodeURIComponent(TERM)}&page=1&size=20`,
+    `${BASE}/api/v1/sections?term=${encodeURIComponent(COURSE_TERM)}&page=1&size=20`,
     {
       headers: { Authorization: `Bearer ${token}` },
       tags: { name: 'GET /sections' },
@@ -58,5 +59,16 @@ export default function (data) {
   listLatency.add(res.timings.duration);
   serverError.add(Number(res.status >= 500 && res.status < 600));
   status200.add(Number(res.status === 200));
+  check(res, {
+    'nonempty page for requested term': (r) => {
+      if (r.status !== 200) return false;
+      try {
+        const items = r.json('items');
+        return Array.isArray(items) && items.length > 0 && items.every((item) => item.term === COURSE_TERM);
+      } catch {
+        return false;
+      }
+    },
+  });
   sleep(1 + Math.random() * 2);
 }

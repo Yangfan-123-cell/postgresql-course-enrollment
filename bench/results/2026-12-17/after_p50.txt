@@ -1,0 +1,19 @@
+Sort  (cost=154.12..154.21 rows=37 width=32) (actual time=0.383..0.385 rows=30 loops=1)
+  Sort Key: e.created_at, e.id
+  Sort Method: quicksort  Memory: 26kB
+  Buffers: shared hit=39
+  ->  Hash Join  (cost=81.31..153.15 rows=37 width=32) (actual time=0.367..0.377 rows=30 loops=1)
+        Hash Cond: (e.student_id = u.id)
+        Buffers: shared hit=39
+        ->  Index Scan using idx_enrollments_section_status on enrollments e  (cost=0.29..72.03 rows=37 width=24) (actual time=0.004..0.007 rows=30 loops=1)
+              Index Cond: ((section_id = 1) AND (status = 'ACTIVE'::enrollment_state))
+              Buffers: shared hit=3
+        ->  Hash  (cost=56.01..56.01 rows=2001 width=24) (actual time=0.360..0.360 rows=2001 loops=1)
+              Buckets: 2048  Batches: 1  Memory Usage: 134kB
+              Buffers: shared hit=36
+              ->  Seq Scan on users u  (cost=0.00..56.01 rows=2001 width=24) (actual time=0.005..0.165 rows=2001 loops=1)
+                    Buffers: shared hit=36
+Planning:
+  Buffers: shared hit=3
+Planning Time: 0.133 ms
+Execution Time: 0.399 ms

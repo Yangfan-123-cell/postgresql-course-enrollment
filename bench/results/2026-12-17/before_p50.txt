@@ -1,0 +1,19 @@
+Sort  (cost=358.01..358.10 rows=37 width=32) (actual time=0.467..0.469 rows=30 loops=1)
+  Sort Key: e.created_at, e.id
+  Sort Method: quicksort  Memory: 26kB
+  Buffers: shared hit=72
+  ->  Hash Join  (cost=81.31..357.04 rows=37 width=32) (actual time=0.369..0.461 rows=30 loops=1)
+        Hash Cond: (e.student_id = u.id)
+        Buffers: shared hit=72
+        ->  Index Scan using uq_enrollments_active on enrollments e  (cost=0.28..275.92 rows=37 width=24) (actual time=0.004..0.088 rows=30 loops=1)
+              Index Cond: (section_id = 1)
+              Buffers: shared hit=36
+        ->  Hash  (cost=56.01..56.01 rows=2001 width=24) (actual time=0.362..0.362 rows=2001 loops=1)
+              Buckets: 2048  Batches: 1  Memory Usage: 134kB
+              Buffers: shared hit=36
+              ->  Seq Scan on users u  (cost=0.00..56.01 rows=2001 width=24) (actual time=0.005..0.168 rows=2001 loops=1)
+                    Buffers: shared hit=36
+Planning:
+  Buffers: shared hit=3
+Planning Time: 0.134 ms
+Execution Time: 0.484 ms

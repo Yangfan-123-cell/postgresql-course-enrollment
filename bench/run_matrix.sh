@@ -135,7 +135,7 @@ MATRIX
 
 # Use the same clean dataset and API settings for both sides of S2.
 psql_pg -f /workspace/sql/03_reset.sql </dev/null
-browse_args=(-e "VUS=${VUS:-100}" -e "DURATION=${DURATION:-30s}" -e "TERM=${TERM:-2026-FALL}")
+browse_args=(-e "VUS=${VUS:-100}" -e "DURATION=${DURATION:-30s}" -e "COURSE_TERM=${COURSE_TERM:-2026-FALL}")
 printf '\n==> Browse with Redis\n'
 rebuild_api V3 READ_COMMITTED
 run_k6 k6_browse.js "$results/browse_redis_on.json" "${browse_args[@]}"
