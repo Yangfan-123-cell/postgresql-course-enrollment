@@ -32,7 +32,9 @@ bash scripts/dev-up.sh --reset    # 删库重建，恢复种子数据后再启�
 
 可选的环境变量：`ENROLLMENT_STRATEGY=V1 bash scripts/dev-up.sh` 用来指定并发策略，`DB_NAME`、`DB_USER`、`PG_PORT` 用来覆盖数据库配置。
 
-### Windows：手动启动
+### Windows：首次配置与启动
+
+首次按下方步骤配置数据库、后端环境和前端依赖。以后保持 PostgreSQL 运行，在仓库根目录双击 `启动选课系统.cmd` 即可启动前后端并打开浏览器，双击 `停止选课系统.cmd` 关闭脚本启动的服务。启动失败可查看 `%LOCALAPPDATA%\CourseEnrollment\app.log`。
 
 在仓库根目录的 PowerShell 里执行。下面假设本机 PostgreSQL 16 有一个 `cs` 角色，并且允许本地连接。
 
@@ -78,22 +80,22 @@ curl -X POST http://127.0.0.1:8000/api/v1/dev/selection/open
 cd backend
 source .venv/bin/activate        # Windows：.\.venv\Scripts\Activate.ps1
 export TEST_DATABASE_URL="postgresql+asyncpg://cs@localhost:5432/course_select_test"
-pytest -q                        # 预期 37 passed
+pytest -q                        # 已连接测试库时，43 项通过
 ```
 
 测试会在测试库里为每个测试新建一个独立 schema，用完删除，不影响 `course_select` 里的数据。没有设置 `TEST_DATABASE_URL` 时，只运行不需要数据库的测试，其余标记为 skipped。前端的检查命令是 `cd frontend && npm run build`（包含 vue-tsc 类型检查）。
 
 改了后端路由之后，需要重新生成接口契约快照：`cd backend && python -m app.openapi_contract`。`tests/test_contract.py` 会检查快照和代码是否一致。
 
-## 五人分工与完成情况
+## 五人分工
 
-| 代号 | 成员 | 负责内容 | 状态 |
-| --- | --- | --- | --- |
-| A | 王明磊 | 选课并发策略 V0–V3、退课与候补晋升、课表冲突检测、选课接口、`/dev` 压测开关、并发测试 | ✅ |
-| B | 李嘉桐 | 表结构、种子与重置脚本、Docker Compose（PG + Redis）、CI、k6 脚本、对账 SQL | ✅ |
-| C | 汪凯乐 | 接口契约、鉴权与限流、错误处理、课程浏览、`/me/*` 查询、教务管理接口 | ✅ |
-| D | 杨帆 | 登录、选课大厅、选课单、我的课程、候补、课表、学业概览和管理端页面 | ✅ |
-| E | 胡河 | 公共组件、统计接口与看板、对账展示 | ✅ |
+| 代号 | 成员 | 负责内容 |
+| --- | --- | --- |
+| A | 王明磊 | 选课并发策略、退课与候补晋升、排课冲突检测、选课接口及并发测试 |
+| B | 李嘉桐 | PostgreSQL 表结构与迁移、种子数据、Docker 与 CI、k6 压测、EXPLAIN 索引实验 |
+| C | 汪凯乐 | API 契约、鉴权和错误处理、课程浏览与教务管理等后端接口 |
+| D | 杨帆 | 登录、选课大厅、我的课程、候补、课表和管理端页面，负责页面与接口联调 |
+| E | 胡河 | 公共组件、统计接口与看板、对账展示、报告与演示 |
 
 每周任务、模块归属和交付节点见[分工与排期](docs/03_五人分工与排期.md)。
 
@@ -103,7 +105,7 @@ pytest -q                        # 预期 37 passed
 | --- | --- | --- |
 | V0 | 先读再判断再写，判断与写之间不加锁（对照组） | 应用层的容量判断会失效，超出容量的写入撞上 `CHECK` 约束后回滚，返回 500 |
 | V1 | `SELECT ... FOR UPDATE` 行锁 | 不超卖；请求排队等锁，延迟最高 |
-| V2 | 版本号 CAS，失败后指数退避重试 3 次 | 不超卖；热点行上重试次数会被打满，返回大量 409 `OPTIMISTIC_CONFLICT` |
+| V2 | 版本号 CAS，冲突后指数退避，最多尝试 3 次 | 不超卖；热点行上重试次数会被打满，返回大量 409 `OPTIMISTIC_CONFLICT` |
 | V3 | `UPDATE ... WHERE enrolled_count < capacity`（生产默认） | 不超卖、无需重试，吞吐最高 |
 
 退课和候补晋升在同一个事务里完成，加锁顺序固定为先 `sections`，后 `enrollments`、`waitlist_entries`。如果候补队首此时和自己的已选课程时间冲突，就把它标记为 `CANCELLED` 并写入审计，名额顺延给下一位。每次选课、退课和晋升都会写 `audit_log`，统计趋势和名单来源都依赖这些记录。
@@ -117,7 +119,7 @@ pytest -q                        # 预期 37 passed
 | V2 | 60 | 74 个 202，166 个 409 | 771 ms | 280 req/s | 0 / 0 |
 | V3 | 60 | 240 个 202 | 483 ms | 363 req/s | 0 / 0 |
 
-这组数字用的是默认连接池（5 个连接，另可溢出 10 个），所以绝对延迟偏高。写正式报告时，请用调大连接池后的 k6 数据。
+上表是 300 人的早期实验。报告中的 k6 实验每轮由 200 名学生争抢 60 席，原始数据在 `bench/results/2026-12-03/`。名单索引复测见 `bench/results/2026-12-17/`。
 
 ## 数据库实验
 
@@ -126,12 +128,12 @@ pytest -q                        # 预期 37 passed
 - 用 k6 记录 QPS、P95/P99 延迟和错误分布，用 `bench/reconcile.sql` 检查超卖、重复选课和计数偏差。
 - 用 `EXPLAIN (ANALYZE, BUFFERS)` 对比索引优化前后的查询计划。基线表结构里故意没有建 `idx_enrollments_section_status`，留给这个实验。
 
-## 已知问题
+## 运行说明
 
-- **k6 登录会被限流**：`bench/k6_grab.js` 在 setup 阶段从同一 IP 登录 500 个账号，从第 6 次开始返回 429。正式压测前，B 和 C 需要商定方案，比如预生成测试 token，或者压测环境放宽登录限流。
-- **数据库连接池偏小**：`backend/app/db/session.py` 用的是 SQLAlchemy 默认连接池。高并发压测前，建议按技术设计文档调到 `pool_size=50`。
-- **`ENROLLMENT_STRATEGY` 不会从 `backend/.env` 读取**：只有设成进程的环境变量（`dev-up.sh` 和 Compose 都会这样设置）或调用 `/dev/strategy/{name}` 才生效。
-- **Docker 全栈模式还不能用**：`docker-compose.yml` 里 `--profile full` 需要的 `backend/Dockerfile` 和 `frontend/Dockerfile` 还没写。目前 `docker compose up -d` 只能启动 PostgreSQL 和 Redis。
+- `docker compose up -d` 的默认服务为 PostgreSQL、Redis、API 与 Web。首次导入种子数据后，管理员需在教务管理页开放选课。
+- `bench/run_matrix.sh` 会重置实验数据，并通过 `bench/gen_tokens.py` 预生成压测令牌。请在专用实验库运行。
+- 课程浏览压测使用 `COURSE_TERM`，默认值为 `2026-FALL`。k6 同时检查返回的课程列表非空及学期匹配。12 月 3 日的旧浏览结果未检查返回内容，不能用于计算课程缓存收益。
+- `ENROLLMENT_STRATEGY` 需设为进程环境变量，也可在开发模式下调用 `/dev/strategy/{name}`。
 
 ## 文件索引
 
